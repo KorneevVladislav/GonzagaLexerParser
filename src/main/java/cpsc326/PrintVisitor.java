@@ -166,7 +166,6 @@ public class PrintVisitor implements Visitor {
 
   // WhileStmt, while condition { List<Stmts> stmts }
   public void visit(WhileStmt node){
-    System.out.print(indent());
     System.out.print("while ");
     node.condition.accept(this);
     System.out.println("{");
@@ -176,11 +175,14 @@ public class PrintVisitor implements Visitor {
       v.accept(this);
       newline();
     }
+    decIndent();
+    newline();
+    System.out.print(indent());
+    System.out.println("}");
   }
 
   // ForStmt, for varName from fromExpr to toExpr { List<Stmts> stmts }
   public void visit(ForStmt node){
-    System.out.print(indent());
     System.out.print("for ");
     System.out.print(node.varName.lexeme);
     System.out.print(" from ");
@@ -194,6 +196,10 @@ public class PrintVisitor implements Visitor {
       v.accept(this);
       newline();
     }
+    decIndent();
+    newline();
+    System.out.print(indent());
+    System.out.println("}");
   }
 
   // IfStmt, if condition { List<Stmts> stmts } (else (elseIf | null) { List<Stmts> stmts } | null)
@@ -304,8 +310,6 @@ public class PrintVisitor implements Visitor {
       System.out.print(v.varName.lexeme);
     }
   }
-
-  // TODO: Complete the rest of the visit functions.
 
   // Use the above helper functions to write, deal with indentation,
   // and print newlines as part of your visit functions.
