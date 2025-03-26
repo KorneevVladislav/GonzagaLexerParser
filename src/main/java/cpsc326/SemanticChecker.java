@@ -120,7 +120,10 @@ public class SemanticChecker implements Visitor {
         error (" name in use ", f.funName );
 
       f.accept(this);
+      functions.put(f.funName.lexeme, f);
     }
+    if (!functions.containsKey("main"))
+      error("no main function found");
   }
 
 
@@ -187,14 +190,18 @@ public class SemanticChecker implements Visitor {
 
   //Var def without expression
   public void visit(VarDef node) {
+    DataType dataType = new DataType();
     // if var name in use error
-    if (symbolTable.exists(node.varName.lexeme))
+    if (symbolTable.existsInCurrEnv(node.varName.lexeme))
       error("name in use ", node.varName ) ;
 
     //save to symbol table
     node.dataType.accept(this);
 
-    symbolTable.add(node.varName.lexeme, currType);
+    dataType.type = currType.type;
+    dataType.isArray = currType.isArray;
+
+    symbolTable.add(node.varName.lexeme, dataType);
   }
 
 
@@ -207,7 +214,7 @@ public class SemanticChecker implements Visitor {
     DataType returnType = symbolTable.get ("return") ;
 
     // ... ensure the two are compatible
-    if (!returnType.type.tokenType.equals(currType.type.tokenType))
+    if (!returnType.type.tokenType.equals(currType.type.tokenType) && !currType.type.tokenType.equals(TokenType.VOID_TYPE))
       error (" unexpected return type ", currType.type );
 
   }
@@ -239,10 +246,11 @@ public class SemanticChecker implements Visitor {
       //if void datatype for both or a mismatch, error
       if ((node.expr.isPresent() && dataType.type.tokenType.equals(TokenType.VOID_TYPE)) && currType.type.tokenType.equals(TokenType.VOID_TYPE))
         error (" not enough information to assume type ", dataType.type );
-      if (node.expr.isPresent() && !dataType.type.tokenType.equals(currType.type.tokenType))
+      if (node.expr.isPresent() && !dataType.type.tokenType.equals(currType.type.tokenType) && !dataType.type.tokenType.equals(TokenType.VOID_TYPE))
         error (" mismatched data types ", dataType.type );
-      if (node.expr.isPresent() && !(dataType.isArray == currType.isArray))
+      if (node.expr.isPresent() && !(dataType.isArray == currType.isArray) && !dataType.type.tokenType.equals(TokenType.VOID_TYPE))
         error (" setting array to non-array ", dataType.type);
+
       dataType.type = currType.type;
       dataType.isArray = currType.isArray;
     }
@@ -268,7 +276,8 @@ public class SemanticChecker implements Visitor {
         if (!symbolTable.exists(var.lexeme))
           error(" not a defined variable ", var);
 
-        dataType = symbolTable.get(var.lexeme);
+        dataType.type = symbolTable.get(var.lexeme).type;
+        dataType.isArray = symbolTable.get(var.lexeme).isArray;
 
         if (node.lvalue.get(i).arrayExpr.isPresent()){
           if (!dataType.isArray)
@@ -290,22 +299,24 @@ public class SemanticChecker implements Visitor {
 
         dataType = getStructFieldType(var.lexeme, structDef);
         dataType.accept(this);
-        dataType.type = currType.type;
-        dataType.isArray = currType.isArray;
 
         if (node.lvalue.get(i).arrayExpr.isPresent()){
-          if (!dataType.isArray)
+          if (!currType.isArray)
             error(" not an array ", var);
           else
-            dataType.isArray = false;
+            currType.isArray = false;
         }
 
       }
     }
 
     node.expr.accept(this);
-    if (!dataType.equals(currType))
-      error(" mismatched data types ", dataType.type);
+    if (!dataType.type.tokenType.equals(currType.type.tokenType) || !(dataType.isArray == currType.isArray)) {
+      if (currType.type.tokenType.equals(TokenType.VOID_TYPE))
+        dataType.type = currType.type;
+      else
+        error(" mismatched data types ", dataType.type);
+    }
     currType = dataType;
   }
 
@@ -407,10 +418,7 @@ public class SemanticChecker implements Visitor {
     String op = node.binaryOp.lexeme;
 
     if (op.equals("==") || op.equals("!=")){
-      if (lhsType.type.tokenType.equals(TokenType.VOID_TYPE)
-              && rhsType.type.tokenType.equals(TokenType.VOID_TYPE))
-        error(" both opperands can not be void ", lhsType.type);
-      if (!lhsType.type.tokenType.equals(rhsType.type.tokenType) && !(lhsType.type.tokenType.equals(TokenType.VOID_TYPE) || rhsType.type.tokenType.equals(TokenType.VOID_TYPE)))
+      if (!lhsType.type.tokenType.equals(rhsType.type.tokenType) && !lhsType.type.tokenType.equals(TokenType.VOID_TYPE) && !rhsType.type.tokenType.equals(TokenType.VOID_TYPE))
         error(" incompatable types ", lhsType.type);
 
       dataType.type = lhsType.type;
@@ -478,9 +486,16 @@ public class SemanticChecker implements Visitor {
           error(" invalid argument count ", node.funName);
 
         node.args.get(0).accept(this);
-        if (!currType.type.tokenType.equals(TokenType.STRING_TYPE))
-          error(" expecting string expression ", currType.type);
+        if (currType.isArray)
+          error(" unexpected array expression ", currType.type);
+        if (!(currType.type.tokenType.equals(TokenType.BOOL_TYPE)
+                || currType.type.tokenType.equals(TokenType.INT_TYPE)
+                || currType.type.tokenType.equals(TokenType.DOUBLE_TYPE)
+                || currType.type.tokenType.equals(TokenType.STRING_TYPE)
+                || currType.type.tokenType.equals(TokenType.VOID_TYPE)))
+          error(" unexpected type ", currType.type);
 
+        dataType.type = currType.type;
         dataType.type.tokenType = TokenType.VOID_TYPE;
         dataType.isArray = false;
       }
@@ -495,7 +510,7 @@ public class SemanticChecker implements Visitor {
           error(" invalid argument count ", node.funName);
 
         node.args.get(0).accept(this);
-        if (!currType.type.tokenType.equals(TokenType.STRING_TYPE))
+        if (!currType.type.tokenType.equals(TokenType.STRING_TYPE) && currType.type.tokenType.equals(TokenType.STRING_TYPE))
           error(" expecting string expression ", currType.type);
 
         dataType.type.tokenType = TokenType.INT_TYPE;
@@ -552,7 +567,6 @@ public class SemanticChecker implements Visitor {
       // 3. check signature vs call
       default -> {
         FunDef funDef = functions.get(funName);
-        funDef.accept(this);
         // make sure same number of args as params
         if (funDef.params.size() != node.args.size())
           error(" incorrect number of arguments ", node.funName);
@@ -560,14 +574,16 @@ public class SemanticChecker implements Visitor {
         // check each arg type
         for (int i = 0; i < node.args.size(); ++i) {
           node.args.get(i).accept(this);
-          DataType paramType = funDef.params.get(i).dataType;
-          // ... and so on
-          node.args.get(i).accept(this);
-          if (!paramType.equals(currType)) {
+          DataType paramType = new DataType();
+          paramType.type = funDef.params.get(i).dataType.type;
+          paramType.isArray = funDef.params.get(i).dataType.isArray;
+
+          if ((!paramType.type.tokenType.equals(currType.type.tokenType) || !(paramType.isArray == currType.isArray)) && !currType.type.tokenType.equals(TokenType.VOID_TYPE) ) {
             error(" incorrect argument type ", currType.type);
 
           }
         }
+
         // set up return type
         dataType.type = funDef.returnType.type;
         dataType.isArray = funDef.returnType.isArray;
@@ -655,8 +671,12 @@ public class SemanticChecker implements Visitor {
         dataType.isArray = symbolTable.get(var.lexeme).isArray;
 
         if (node.path.get(i).arrayExpr.isPresent()){
+          node.path.get(i).arrayExpr.get().accept(this);
+          if (!currType.type.tokenType.equals(TokenType.INT_TYPE) || currType.isArray)
+            error(" not valid index ", currType.type);
           if (!dataType.isArray)
             error(" not an array ", var);
+          dataType.isArray = false;
         }
 
 
@@ -671,7 +691,11 @@ public class SemanticChecker implements Visitor {
         if (!isStructField(var.lexeme, structDef))
           error(" called class does not contain field ", structDef.structName);
 
-        dataType = getStructFieldType(var.lexeme, structDef);
+        dataType.type = getStructFieldType(var.lexeme, structDef).type;
+        dataType.isArray = getStructFieldType(var.lexeme, structDef).isArray;
+
+        if (dataType.isArray && !node.path.get(i).arrayExpr.isPresent())
+          error(" a struct array, not a struct ", var);
 
         if (node.path.get(i).arrayExpr.isPresent()){
           if (!dataType.isArray)
