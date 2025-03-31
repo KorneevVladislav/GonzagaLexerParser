@@ -26,6 +26,22 @@ public class Token {
     this.column = column;
   }
 
+  public Token(Token other) {
+    this.tokenType = other.tokenType;
+    this.lexeme = other.lexeme;
+    this.line = other.line;
+    this.column = other.column;
+  }
+
+  @Override
+  public boolean equals(Object obj) {
+    if (this == obj) return true;
+    if (obj == null || getClass() != obj.getClass()) return false;
+    Token other = (Token) obj;
+    return tokenType == other.tokenType &&
+            lexeme.equals(other.lexeme);
+  }
+
   /**
    * Pretty prints a token object.
    */
