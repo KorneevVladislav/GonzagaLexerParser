@@ -2144,10 +2144,49 @@ class SemanticCheckerTests {
   //
   // 1. Two new "positive" tests. Each test should involve an
   //    "interesting" case.
+  @Test
+  void addIntToIntInArray() {
+    var p =
+            """
+                    struct s {val: int, next: [s]}
+                    void main() {
+                      var p: s = new s(null, null)
+                      var x: int = p.next[0].next[1].val + p.val
+                    }
+                    """;
+    new ASTParser(new Lexer(istream(p))).parse().accept(new SemanticChecker());
+  }
+
+  @Test
+  void nullReturn() {
+    var p =
+            """
+                    void f(){
+                      return null
+                    }
+                    void main() {
+                      f()
+                    }
+                    """;
+    new ASTParser(new Lexer(istream(p))).parse().accept(new SemanticChecker());
+  }
+
   //
   // 2. Three new "negative" tests. Each test should involve an
   //    "interesting" case.
-  //----------------------------------------------------------------------  
-  
-  
+  @Test
+  void addingIntAndDouble() {
+    var p =
+            """
+                    void main() {
+                      var x1: int = ((1.0 + 2) + (3 * 4.0))
+                    }
+                    """;
+    Program r = new ASTParser(new Lexer(istream(p))).parse();
+    SemanticChecker c = new SemanticChecker();
+    Exception e = assertThrows(MyPLException.class, () -> r.accept(c));
+    assertTrue(e.getMessage().startsWith("STATIC_ERROR: "));
+  }
+
+    //----------------------------------------------------------------------
 }
