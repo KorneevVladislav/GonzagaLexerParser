@@ -2151,7 +2151,7 @@ class SemanticCheckerTests {
                     struct s {val: int, next: [s]}
                     void main() {
                       var p: s = new s(null, null)
-                      var x: int = p.next[0].next[1].val + p.val
+                      var x: int = p.next[0].next[1].val + 5
                     }
                     """;
     new ASTParser(new Lexer(istream(p))).parse().accept(new SemanticChecker());
